@@ -96,7 +96,7 @@ def card_garage():
   </g>
   <text x="60" y="58" fill="#8b949e" font-size="13" font-family="{MONO}" letter-spacing="3">01 / THE GARAGE</text>
   <text class="c1n" x="60" y="140" fill="#fff" font-size="54" font-weight="800" font-family="{SANS}">{NAME}</text>
-  <text class="c1t" x="62" y="185" fill="{LB}" font-size="20" font-family="{SANS}">{TITLE} · tinkerer · E46 owner</text>
+  <text class="c1t" x="62" y="185" fill="{LB}" font-size="20" font-family="{SANS}">{TITLE} · modder · E46 owner</text>
   {chips}
 </g>''')
 
