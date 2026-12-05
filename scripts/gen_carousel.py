@@ -17,6 +17,12 @@ T = 32.0  # one full loop, in seconds
 SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace"
 LB, DB, RED = "#81C4FF", "#16588E", "#E7222E"
+# Expo icon for the README toolbox (the icon service has no Expo icon), published next to the carousel.
+EXPO_SVG = """<svg width="344" height="256" viewBox="-44 0 344 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M196 0H60C26.8629 0 0 26.8629 0 60V196C0 229.137 26.8629 256 60 256H196C229.137 256 256 229.137 256 196V60C256 26.8629 229.137 0 196 0Z" fill="#242938"/>
+<path d="M122.961 103.86C124.607 101.455 126.401 101.152 127.857 101.152C129.313 101.152 131.731 101.455 133.378 103.86C146.291 121.484 167.611 156.602 183.341 182.518C193.603 199.404 201.481 212.383 203.101 214.033C209.168 220.231 217.488 216.368 222.324 209.336C227.082 202.416 228.399 197.554 228.399 192.371C228.399 188.838 159.43 61.3888 152.488 50.7796C145.815 40.5785 143.631 38 132.208 38H123.645C112.249 38 110.602 40.5785 103.92 50.7796C96.978 61.3888 28 188.838 28 192.363C28 197.554 29.326 202.416 34.0927 209.336C38.9287 216.368 47.2487 220.231 53.3153 214.024C54.9273 212.374 62.8053 199.404 73.0667 182.509C88.7967 156.602 110.047 121.484 122.969 103.852L122.961 103.86Z" fill="#F2F2F2"/>
+</svg>"""
+
 LEVEL_COLORS = {
     "FIRST_QUARTILE": "#16588E",
     "SECOND_QUARTILE": "#0066B1",
@@ -96,7 +102,7 @@ def card_garage():
   </g>
   <text x="60" y="58" fill="#8b949e" font-size="13" font-family="{MONO}" letter-spacing="3">01 / THE GARAGE</text>
   <text class="c1n" x="60" y="140" fill="#fff" font-size="54" font-weight="800" font-family="{SANS}">{NAME}</text>
-  <text class="c1t" x="62" y="185" fill="{LB}" font-size="20" font-family="{SANS}">{TITLE} · modder · E46 owner</text>
+  <text class="c1t" x="62" y="185" fill="{LB}" font-size="20" font-family="{SANS}">{TITLE} · Modder · E46 owner</text>
   {chips}
 </g>''')
 
@@ -164,7 +170,7 @@ def card_clean():
     <text x="60" y="210" fill="#57606a" font-size="16" font-family="{SANS}">with a design I can restyle on the fly.</text>
   </g>
   <g class="c3c">
-    <text x="470" y="162" fill="#2F81F7" font-size="14" font-weight="700" font-family="{SANS}" letter-spacing="2">TINKERING</text>
+    <text x="470" y="162" fill="#2F81F7" font-size="14" font-weight="700" font-family="{SANS}" letter-spacing="2">MODDING</text>
     <text x="470" y="188" fill="#57606a" font-size="16" font-family="{SANS}">CarPlay on my 2000 BMW E46 and</text>
     <text x="470" y="210" fill="#57606a" font-size="16" font-family="{SANS}">cutting the ads out of my Vizio TV.</text>
   </g>
@@ -280,7 +286,9 @@ def main():
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         f.write(svg)
-    print(f"wrote {out} ({len(svg):,} bytes, {total:,} contributions)")
+    with open(os.path.join(os.path.dirname(out) or ".", "expo.svg"), "w", encoding="utf-8") as f:
+        f.write(EXPO_SVG)
+    print(f"wrote {out} ({len(svg):,} bytes, {total:,} contributions) + expo.svg")
 
 
 if __name__ == "__main__":
