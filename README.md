@@ -10,7 +10,7 @@
 
 <h3 align="center">🔧 Toolbox</h3>
 <p align="center">
-  <img height="48" src="https://skillicons.dev/icons?i=ts,react,nodejs"/><img height="48" src="./assets/expo.svg"/><img height="48" src="https://skillicons.dev/icons?i=docker,git,vscode,androidstudio"/>
+  <img height="48" src="https://skillicons.dev/icons?i=ts,react,nodejs,figma,supabase,cloudflare,docker,git,vscode,androidstudio"/>
 </p>
 
 <h3 align="center">📊 Dyno sheet</h3>
