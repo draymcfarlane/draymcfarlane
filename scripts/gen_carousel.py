@@ -1,0 +1,287 @@
+"""
+Builds carousel.svg for the GitHub profile README.
+
+Three cards rotate (Garage, Terminal, Clean), then a longer "Track Day" finale where a
+snake eats your REAL contribution graph, then it loops. Runs daily from a GitHub Action.
+
+Usage:  python3 scripts/gen_carousel.py --out dist/carousel.svg
+Env:    GITHUB_TOKEN and GH_USER (set by the workflow). Without them, sample data is used.
+"""
+import argparse, json, os, random, urllib.request
+
+NAME = "Dray McFarlane"
+TITLE = "Full Stack Developer"
+
+W, H = 900, 320
+T = 32.0  # one full loop, in seconds
+SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
+MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace"
+LB, DB, RED = "#81C4FF", "#16588E", "#E7222E"
+LEVEL_COLORS = {
+    "FIRST_QUARTILE": "#16588E",
+    "SECOND_QUARTILE": "#0066B1",
+    "THIRD_QUARTILE": "#4fa3e8",
+    "FOURTH_QUARTILE": "#81C4FF",
+}
+
+
+# ---------------------------------------------------------------- data
+def fetch_calendar(user, token):
+    query = """query($login:String!){user(login:$login){contributionsCollection{contributionCalendar{
+      totalContributions weeks{contributionDays{weekday contributionLevel}}}}}}"""
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=json.dumps({"query": query, "variables": {"login": user}}).encode(),
+        headers={"Authorization": f"bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        cal = json.load(r)["data"]["user"]["contributionsCollection"]["contributionCalendar"]
+    weeks = [[(d["weekday"], d["contributionLevel"]) for d in w["contributionDays"]] for w in cal["weeks"]]
+    return weeks, cal["totalContributions"]
+
+
+def sample_calendar():
+    random.seed(7)
+    levels = ["NONE"] * 5 + list(LEVEL_COLORS)
+    weeks = [[(d, random.choice(levels)) for d in range(7)] for _ in range(53)]
+    return weeks, 1234
+
+
+# ---------------------------------------------------------------- helpers
+css, body = [], []
+
+
+def p(t):
+    return f"{t / T * 100:.3f}%"
+
+
+def card_vis(name, start, end):
+    css.append(
+        f"@keyframes {name}{{0%{{opacity:0}}{p(start)}{{opacity:0}}{p(start+.5)}{{opacity:1}}"
+        f"{p(end-.5)}{{opacity:1}}{p(end)}{{opacity:0}}100%{{opacity:0}}}}"
+        f".{name}{{opacity:0;animation:{name} {T}s linear infinite}}"
+    )
+
+
+def enter(name, t0, dur=.6, dx=0, dy=14):
+    css.append(
+        f"@keyframes {name}{{0%{{opacity:0;transform:translate({dx}px,{dy}px)}}"
+        f"{p(t0)}{{opacity:0;transform:translate({dx}px,{dy}px)}}"
+        f"{p(t0+dur)}{{opacity:1;transform:translate(0,0)}}100%{{opacity:1;transform:translate(0,0)}}}}"
+        f".{name}{{animation:{name} {T}s cubic-bezier(.2,.8,.2,1) infinite}}"
+    )
+
+
+# ---------------------------------------------------------------- card 1: garage (0-6s)
+def card_garage():
+    card_vis("c1", 0, 6)
+    enter("c1s", .2, .9, dx=-950, dy=0)
+    enter("c1n", .8, .7)
+    enter("c1t", 1.3, .7)
+    chips, x = "", 60
+    for i, (label, col) in enumerate([("REACT", DB), ("TYPESCRIPT", "#0066B1"), ("EXPO", RED)]):
+        enter(f"c1p{i}", 1.9 + i * .35, .5, dy=10)
+        w = len(label) * 10 + 34
+        chips += (f'<g class="c1p{i}"><rect x="{x}" y="228" width="{w}" height="34" rx="17" fill="{col}"/>'
+                  f'<text x="{x + w/2}" y="250" fill="#fff" font-size="14" font-weight="700" text-anchor="middle" '
+                  f'font-family="{SANS}" letter-spacing="1">{label}</text></g>')
+        x += w + 12
+    body.append(f'''
+<g class="c1">
+  <rect width="{W}" height="{H}" fill="#0d1117"/>
+  <g class="c1s">
+    <polygon points="620,0 690,0 590,{H} 520,{H}" fill="{LB}"/>
+    <polygon points="710,0 780,0 680,{H} 610,{H}" fill="{DB}"/>
+    <polygon points="800,0 870,0 770,{H} 700,{H}" fill="{RED}"/>
+  </g>
+  <text x="60" y="58" fill="#8b949e" font-size="13" font-family="{MONO}" letter-spacing="3">01 / THE GARAGE</text>
+  <text class="c1n" x="60" y="140" fill="#fff" font-size="54" font-weight="800" font-family="{SANS}">{NAME}</text>
+  <text class="c1t" x="62" y="185" fill="{LB}" font-size="20" font-family="{SANS}">{TITLE} · tinkerer · E46 owner</text>
+  {chips}
+</g>''')
+
+
+# ---------------------------------------------------------------- card 2: terminal (6-12s)
+def card_terminal():
+    card_vis("c2", 6, 12)
+    lines = [
+        ("$ whoami", "#39FF14"),
+        (f"{NAME} — {TITLE}", "#b5f5a0"),
+        ("$ npm run dev", "#39FF14"),
+        ("✔ ready on http://localhost:3000", "#b5f5a0"),
+        ("$ npx expo start", "#39FF14"),
+        ("› scan the QR code with Expo Go", "#b5f5a0"),
+    ]
+    term, t = "", 6.6
+    for i, (txt, col) in enumerate(lines):
+        y = 96 + i * 28
+        typed = txt.startswith("$")
+        dur = len(txt) * .028 if typed else .05
+        ease = f"steps({len(txt)},end)" if typed else "linear"
+        css.append(
+            f"@keyframes c2l{i}{{0%{{transform:translateX(0)}}{p(t)}{{transform:translateX(0)}}"
+            f"{p(t+dur)}{{transform:translateX(800px)}}100%{{transform:translateX(800px)}}}}"
+            f".c2l{i}{{animation:c2l{i} {T}s {ease} infinite}}"
+        )
+        term += (f'<text x="60" y="{y}" fill="{col}" font-size="18" font-family="{MONO}" xml:space="preserve">{txt}</text>'
+                 f'<rect class="c2l{i}" clip-path="url(#term)" x="56" y="{y-20}" width="770" height="28" fill="#050505"/>')
+        t += dur + (.2 if typed else .3)
+    css.append("@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}.cur{animation:blink 1s steps(1) infinite}")
+    enter("c2c", t, .1, dy=0)
+    body.append(f'''
+<g class="c2">
+  <rect width="{W}" height="{H}" fill="#050505"/>
+  <clipPath id="term"><rect x="40" y="60" width="{W-80}" height="{H-90}"/></clipPath>
+  <rect x="20" y="20" width="{W-40}" height="{H-40}" rx="12" fill="none" stroke="#1f3a1a"/>
+  <circle cx="46" cy="44" r="6" fill="#ff5f57"/><circle cx="66" cy="44" r="6" fill="#febc2e"/><circle cx="86" cy="44" r="6" fill="#28c840"/>
+  <text x="{W-46}" y="49" fill="#3d6b33" font-size="13" font-family="{MONO}" text-anchor="end" letter-spacing="3">02 / TERMINAL</text>
+  {term}
+  <g class="c2c"><text x="60" y="{96 + len(lines) * 28}" fill="#39FF14" font-size="18" font-family="{MONO}">$ <tspan class="cur">█</tspan></text></g>
+</g>''')
+
+
+# ---------------------------------------------------------------- card 3: clean (12-18s)
+def card_clean():
+    card_vis("c3", 12, 18)
+    for name, t0 in [("c3a", 12.4), ("c3b", 12.9), ("c3c", 13.5), ("c3d", 14.0)]:
+        enter(name, t0)
+    skills, x = "", 60
+    for s in ["HTML/CSS", "JavaScript", "TypeScript", "React", "Node.js", "Expo", "Git"]:
+        w = len(s) * 8.4 + 26
+        skills += (f'<rect x="{x}" y="262" width="{w}" height="28" rx="14" fill="#eef4ff" stroke="#cfe0ff"/>'
+                   f'<text x="{x + w/2}" y="281" fill="#2F81F7" font-size="13" font-weight="600" '
+                   f'text-anchor="middle" font-family="{SANS}">{s}</text>')
+        x += w + 8
+    body.append(f'''
+<g class="c3">
+  <rect width="{W}" height="{H}" fill="#ffffff"/>
+  <rect x="0" y="0" width="6" height="{H}" fill="#2F81F7"/>
+  <text x="60" y="58" fill="#8c959f" font-size="13" font-family="{MONO}" letter-spacing="3">03 / CLEAN</text>
+  <text class="c3a" x="60" y="112" fill="#1f2328" font-size="42" font-weight="700" font-family="{SANS}">Hey, I'm {NAME} 👋</text>
+  <g class="c3b">
+    <text x="60" y="162" fill="#2F81F7" font-size="14" font-weight="700" font-family="{SANS}" letter-spacing="2">BUILDING</text>
+    <text x="60" y="188" fill="#57606a" font-size="16" font-family="{SANS}">My resume site, built in React,</text>
+    <text x="60" y="210" fill="#57606a" font-size="16" font-family="{SANS}">with a design I can restyle on the fly.</text>
+  </g>
+  <g class="c3c">
+    <text x="470" y="162" fill="#2F81F7" font-size="14" font-weight="700" font-family="{SANS}" letter-spacing="2">TINKERING</text>
+    <text x="470" y="188" fill="#57606a" font-size="16" font-family="{SANS}">CarPlay on my 2000 BMW E46 and</text>
+    <text x="470" y="210" fill="#57606a" font-size="16" font-family="{SANS}">cutting the ads out of my Vizio TV.</text>
+  </g>
+  <g class="c3d">{skills}</g>
+</g>''')
+
+
+# ---------------------------------------------------------------- card 4: track day (18-32s)
+def card_snake(weeks, total):
+    card_vis("c4", 18, 32)
+    CELL, GAP = 12, 3
+    STEP = CELL + GAP
+    cols = len(weeks)
+    gx = (W - cols * STEP + GAP) / 2
+    gy = 66
+    start, dur = 18.8, 8.0
+
+    # snake route: down week 1, up week 2, down week 3... (like the real graph's columns)
+    order = []
+    for c in range(cols):
+        rows = range(7) if c % 2 == 0 else range(6, -1, -1)
+        order += [(c, r) for r in rows]
+    center = lambda c, r: (gx + c * STEP + CELL / 2, gy + r * STEP + CELL / 2)
+    pts = [center(*cr) for cr in order]
+    (x0, y0), (x1, y1) = pts[0], pts[1]
+    (xa, ya), (xb, yb) = pts[-2], pts[-1]
+    pts = [(2 * x0 - x1, 2 * y0 - y1)] + pts + [(2 * xb - xa, 2 * yb - ya)]  # enter & exit off-grid
+    path_len = (len(pts) - 1) * STEP
+    snake_len, head = 9 * STEP, 9
+    d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    gap = path_len + snake_len + 100
+
+    css.append(
+        f"@keyframes snake{{0%{{stroke-dashoffset:{snake_len}}}{p(start)}{{stroke-dashoffset:{snake_len}}}"
+        f"{p(start+dur)}{{stroke-dashoffset:{-path_len}}}100%{{stroke-dashoffset:{-path_len}}}}}"
+        f".snake{{stroke-dasharray:{snake_len} {gap};animation:snake {T}s linear infinite}}"
+        f"@keyframes head{{0%{{stroke-dashoffset:{head}}}{p(start)}{{stroke-dashoffset:{head}}}"
+        f"{p(start+dur)}{{stroke-dashoffset:{-path_len-snake_len+head}}}100%{{stroke-dashoffset:{-path_len-snake_len+head}}}}}"
+        f".head{{stroke-dasharray:{head} {gap};animation:head {T}s linear infinite}}"
+        # each square disappears when the head reaches it (shared keyframe, per-square delay)
+        f"@keyframes eat{{0%{{opacity:1}}.6%{{opacity:0}}50%{{opacity:0}}50.1%{{opacity:1}}100%{{opacity:1}}}}"
+        f".e{{animation:eat {T}s linear infinite}}"
+    )
+    level = {(c, wd): lvl for c, week in enumerate(weeks) for wd, lvl in week}
+    cells = ""
+    for i, (c, r) in enumerate(order):
+        if (c, r) not in level:
+            continue
+        x, y = gx + c * STEP, gy + r * STEP
+        cells += f'<rect x="{x:.1f}" y="{y}" width="{CELL}" height="{CELL}" rx="2.5" fill="#161b22"/>'
+        col = LEVEL_COLORS.get(level[(c, r)])
+        if col:
+            t_eat = start + (i + 1) * STEP / (path_len + snake_len) * dur
+            cells += (f'<rect class="e" style="animation-delay:-{T - t_eat:.3f}s" x="{x:.1f}" y="{y}" '
+                      f'width="{CELL}" height="{CELL}" rx="2.5" fill="{col}"/>')
+
+    end = start + dur
+    css.append(
+        f"@keyframes grid{{0%{{opacity:1}}{p(end-.3)}{{opacity:1}}{p(end+.5)}{{opacity:.12}}100%{{opacity:.12}}}}"
+        f".grid{{animation:grid {T}s ease infinite}}"
+        f"@keyframes sweep{{0%{{transform:scaleX(0)}}{p(end+.9)}{{transform:scaleX(0)}}{p(end+1.8)}{{transform:scaleX(1)}}100%{{transform:scaleX(1)}}}}"
+        f".sweep{{transform-box:fill-box;transform-origin:left;animation:sweep {T}s cubic-bezier(.2,.8,.2,1) infinite}}"
+    )
+    enter("c4n", end + .3, .8, dy=24)
+    enter("c4t", end + 1.8, .7)
+    enter("c4u", end + 2.4, .7)
+    body.append(f'''
+<g class="c4">
+  <rect width="{W}" height="{H}" fill="#0d1117"/>
+  <text x="{gx}" y="44" fill="#8b949e" font-size="13" font-family="{MONO}" letter-spacing="3">04 / TRACK DAY</text>
+  <text x="{W-gx}" y="44" fill="#8b949e" font-size="13" font-family="{MONO}" text-anchor="end">{total:,} contributions · last 12 months</text>
+  <g class="grid">
+    {cells}
+    <path class="snake" d="{d}" fill="none" stroke="{RED}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path class="head" d="{d}" fill="none" stroke="#ff9a9f" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text class="c4n" x="{W/2}" y="170" fill="#fff" font-size="64" font-weight="800" text-anchor="middle" font-family="{SANS}">{NAME}</text>
+  <g class="sweep">
+    <rect x="{W/2-180}" y="190" width="120" height="8" fill="{LB}"/>
+    <rect x="{W/2-60}" y="190" width="120" height="8" fill="{DB}"/>
+    <rect x="{W/2+60}" y="190" width="120" height="8" fill="{RED}"/>
+  </g>
+  <text class="c4t" x="{W/2}" y="240" fill="#c9d1d9" font-size="20" text-anchor="middle" font-family="{SANS}">{TITLE}</text>
+  <text class="c4u" x="{W/2}" y="272" fill="#8b949e" font-size="15" text-anchor="middle" font-family="{SANS}">Thanks for stopping by 🏁</text>
+</g>''')
+
+
+# ---------------------------------------------------------------- assemble
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="carousel.svg")
+    out = ap.parse_args().out
+
+    user, token = os.environ.get("GH_USER"), os.environ.get("GITHUB_TOKEN")
+    weeks, total = fetch_calendar(user, token) if user and token else sample_calendar()
+
+    card_garage()
+    card_terminal()
+    card_clean()
+    card_snake(weeks, total)
+
+    dots = ""
+    for i, (s, e) in enumerate([(0, 6), (6, 12), (12, 18), (18, 32)]):
+        css.append(f"@keyframes d{i}{{0%{{opacity:.25}}{p(s)}{{opacity:.25}}{p(s+.3)}{{opacity:1}}"
+                   f"{p(e-.3)}{{opacity:1}}{p(e)}{{opacity:.25}}100%{{opacity:.25}}}}"
+                   f".d{i}{{animation:d{i} {T}s linear infinite}}")
+        dots += f'<circle class="d{i}" cx="{W/2 - 30 + i*20}" cy="{H-14}" r="4" fill="#8b949e"/>'
+
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">'
+           f'<style>{"".join(css)}</style>'
+           f'<clipPath id="r"><rect width="{W}" height="{H}" rx="14"/></clipPath>'
+           f'<g clip-path="url(#r)"><rect width="{W}" height="{H}" fill="#0d1117"/>{"".join(body)}{dots}</g></svg>')
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(svg)
+    print(f"wrote {out} ({len(svg):,} bytes, {total:,} contributions)")
+
+
+if __name__ == "__main__":
+    main()
