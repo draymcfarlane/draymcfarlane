@@ -4,10 +4,10 @@
 
 <p align="center">
   <a href="mailto:draymcfarlane@gmail.com"><img src="https://img.shields.io/badge/Email-E7222E?style=for-the-badge&logo=gmail&logoColor=white"/></a>
-  
+
   <a href="https://drayspo.com"><img src="https://img.shields.io/badge/Resume_site-0066B1?style=for-the-badge&logo=googlechrome&logoColor=white"/></a>
-  <!-- To add more buttons, Examples:<a href="https://linkedin.com/in/YOUR_LINKEDIN"><img src="https://img.shields.io/badge/LinkedIn-16588E?style=for-the-badge&logo=linkedin&logoColor=white"/></a>-->
-  
+  <a href="https://www.linkedin.com/in/deonaundray-mcfarlane-215602242/"><img src="https://img.shields.io/badge/LinkedIn-16588E?style=for-the-badge&logo=linkedin&logoColor=white"/></a>
+
 </p>
 
 <h3 align="center">🔧 Toolbox</h3>
