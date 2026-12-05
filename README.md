@@ -2,8 +2,6 @@
   <img src="https://raw.githubusercontent.com/draymcfarlane/draymcfarlane/output/carousel.svg" width="100%" alt="Dray McFarlane — Full Stack Developer"/>
 </p>
 
-<p align="center">🔨 Currently building…</p>
-
 <p align="center">
   <a href="mailto:draymcfarlane@gmail.com"><img src="https://img.shields.io/badge/Email-E7222E?style=for-the-badge&logo=gmail&logoColor=white"/></a>
   <a href="https://drayspo.com"><img src="https://img.shields.io/badge/Resume_site-0066B1?style=for-the-badge&logo=googlechrome&logoColor=white"/></a>
