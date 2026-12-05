@@ -39,7 +39,7 @@ QUERY = """query($login:String!){user(login:$login){contributionsCollection{
   contributionCalendar{totalContributions weeks{contributionDays{date weekday contributionLevel contributionCount}}}
   commitContributionsByRepository(maxRepositories:100){
     repository{nameWithOwner name url description isPrivate pushedAt}
-    contributions(first:1,orderBy:{direction:DESC}){nodes{occurredAt}}}}}}"""
+    contributions(first:1,orderBy:{field:OCCURRED_AT,direction:DESC}){nodes{occurredAt}}}}}}"""
 
 
 def fetch_github(user, token):
