@@ -4,10 +4,13 @@ Builds carousel.svg for the GitHub profile README.
 Three cards rotate (Garage, Terminal, Clean), then a longer "Track Day" finale where a
 snake eats your REAL contribution graph, then it loops. Runs daily from a GitHub Action.
 
-Usage:  python3 scripts/gen_carousel.py --out dist/carousel.svg
+The "Building" section shows the repo you committed to most recently (or says it's private),
+and the same info is written into README.md between the BUILDING markers.
+
+Usage:  python3 scripts/gen_carousel.py --out dist/carousel.svg --readme README.md
 Env:    GITHUB_TOKEN and GH_USER (set by the workflow). Without them, sample data is used.
 """
-import argparse, json, os, random, urllib.request
+import argparse, datetime, html, json, os, random, re, urllib.request
 
 NAME = "Dray McFarlane"
 TITLE = "Full Stack Developer"
@@ -32,25 +35,85 @@ LEVEL_COLORS = {
 
 
 # ---------------------------------------------------------------- data
-def fetch_calendar(user, token):
-    query = """query($login:String!){user(login:$login){contributionsCollection{contributionCalendar{
-      totalContributions weeks{contributionDays{weekday contributionLevel}}}}}}"""
+QUERY = """query($login:String!){user(login:$login){contributionsCollection{
+  contributionCalendar{totalContributions weeks{contributionDays{date weekday contributionLevel contributionCount}}}
+  commitContributionsByRepository(maxRepositories:100){
+    repository{nameWithOwner name url description isPrivate pushedAt}
+    contributions(first:1,orderBy:{direction:DESC}){nodes{occurredAt}}}}}}"""
+
+
+def fetch_github(user, token):
     req = urllib.request.Request(
         "https://api.github.com/graphql",
-        data=json.dumps({"query": query, "variables": {"login": user}}).encode(),
+        data=json.dumps({"query": QUERY, "variables": {"login": user}}).encode(),
         headers={"Authorization": f"bearer {token}", "Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=30) as r:
-        cal = json.load(r)["data"]["user"]["contributionsCollection"]["contributionCalendar"]
+        res = json.load(r)
+    if "errors" in res:
+        raise SystemExit(f"GitHub API error: {res['errors']}")
+    cc = res["data"]["user"]["contributionsCollection"]
+    cal = cc["contributionCalendar"]
     weeks = [[(d["weekday"], d["contributionLevel"]) for d in w["contributionDays"]] for w in cal["weeks"]]
-    return weeks, cal["totalContributions"]
+    active_days = [d["date"] for w in cal["weeks"] for d in w["contributionDays"] if d["contributionCount"] > 0]
+    return weeks, cal["totalContributions"], latest_work(user, cc["commitContributionsByRepository"], active_days)
 
 
-def sample_calendar():
+def latest_work(user, by_repo, active_days):
+    """Most recently committed repo -> {"private": bool, "name", "url", "description", "date"}."""
+    profile_repo = f"{user}/{user}".lower()
+    entries = []
+    for item in by_repo:
+        nodes = item["contributions"]["nodes"]
+        if nodes:
+            repo = item["repository"]
+            entries.append((nodes[0]["occurredAt"][:10], repo["pushedAt"] or "", repo))
+    public = [e for e in entries if not e[2]["isPrivate"]]
+    showable = [e for e in public if e[2]["nameWithOwner"].lower() != profile_repo]
+    best = max(showable, key=lambda e: (e[0], e[1]), default=None)
+    newest_public_day = max((e[0] for e in public), default="")
+    newest_any_day = max(active_days, default="")
+    newest_private = max((e for e in entries if e[2]["isPrivate"]), key=lambda e: (e[0], e[1]), default=None)
+
+    # Activity newer than any public commit means the latest work happened in a private repo.
+    if newest_any_day > newest_public_day or (newest_private and (not best or newest_private[:2] > best[:2])):
+        return {"private": True}
+    if best:
+        r = best[2]
+        return {"private": False, "name": r["name"], "url": r["url"],
+                "description": r["description"] or "", "date": best[0]}
+    return {"private": True}
+
+
+def sample_data():
     random.seed(7)
     levels = ["NONE"] * 5 + list(LEVEL_COLORS)
     weeks = [[(d, random.choice(levels)) for d in range(7)] for _ in range(53)]
-    return weeks, 1234
+    work = {"private": False, "name": "resume-site", "url": "https://github.com/draymcfarlane/resume-site",
+            "description": "My personal resume and portfolio website", "date": "2026-12-05"}
+    return weeks, 1234, work
+
+
+def clip(text, n):
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def update_readme(path, work):
+    """Rewrite the part of README.md between <!--BUILDING:START--> and <!--BUILDING:END-->."""
+    if not path or not os.path.exists(path):
+        return
+    if work["private"]:
+        line = "🔒 Currently building something in a private repo"
+    else:
+        desc = f" — {html.escape(work['description'])}" if work["description"] else ""
+        line = f'🔨 Currently building <a href="{work["url"]}"><b>{html.escape(work["name"])}</b></a>{desc}'
+    block = f'<!--BUILDING:START-->\n<p align="center">{line}</p>\n<!--BUILDING:END-->'
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    new = re.sub(r"<!--BUILDING:START-->.*?<!--BUILDING:END-->", lambda m: block, text, flags=re.S)
+    if new != text:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(new)
 
 
 # ---------------------------------------------------------------- helpers
@@ -147,7 +210,19 @@ def card_terminal():
 
 
 # ---------------------------------------------------------------- card 3: clean (12-18s)
-def card_clean():
+def building_lines(work):
+    if work["private"]:
+        top, bottom = "A private repo 🔒", "Heads down on something new."
+    else:
+        top = clip(work["name"], 32)
+        d = datetime.date.fromisoformat(work["date"])
+        when = f"{d:%b} {d.day}"
+        bottom = clip(work["description"], 44) if work["description"] else f"Latest commit · {when}"
+    return (f'<text x="60" y="188" fill="#1f2328" font-size="17" font-weight="700" font-family="{SANS}">{html.escape(top)}</text>'
+            f'<text x="60" y="210" fill="#57606a" font-size="16" font-family="{SANS}">{html.escape(bottom)}</text>')
+
+
+def card_clean(work):
     card_vis("c3", 12, 18)
     for name, t0 in [("c3a", 12.4), ("c3b", 12.9), ("c3c", 13.5), ("c3d", 14.0)]:
         enter(name, t0)
@@ -166,8 +241,7 @@ def card_clean():
   <text class="c3a" x="60" y="112" fill="#1f2328" font-size="42" font-weight="700" font-family="{SANS}">Hey, I'm {NAME} 👋</text>
   <g class="c3b">
     <text x="60" y="162" fill="#2F81F7" font-size="14" font-weight="700" font-family="{SANS}" letter-spacing="2">BUILDING</text>
-    <text x="60" y="188" fill="#57606a" font-size="16" font-family="{SANS}">My resume site, built in React,</text>
-    <text x="60" y="210" fill="#57606a" font-size="16" font-family="{SANS}">with a design I can restyle on the fly.</text>
+    {building_lines(work)}
   </g>
   <g class="c3c">
     <text x="470" y="162" fill="#2F81F7" font-size="14" font-weight="700" font-family="{SANS}" letter-spacing="2">MODDING</text>
@@ -262,14 +336,16 @@ def card_snake(weeks, total):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="carousel.svg")
-    out = ap.parse_args().out
+    ap.add_argument("--readme", default=None)
+    args = ap.parse_args()
+    out = args.out
 
     user, token = os.environ.get("GH_USER"), os.environ.get("GITHUB_TOKEN")
-    weeks, total = fetch_calendar(user, token) if user and token else sample_calendar()
+    weeks, total, work = fetch_github(user, token) if user and token else sample_data()
 
     card_garage()
     card_terminal()
-    card_clean()
+    card_clean(work)
     card_snake(weeks, total)
 
     dots = ""
@@ -288,7 +364,8 @@ def main():
         f.write(svg)
     with open(os.path.join(os.path.dirname(out) or ".", "expo.svg"), "w", encoding="utf-8") as f:
         f.write(EXPO_SVG)
-    print(f"wrote {out} ({len(svg):,} bytes, {total:,} contributions) + expo.svg")
+    update_readme(args.readme, work)
+    print(f"wrote {out} ({len(svg):,} bytes, {total:,} contributions) + expo.svg; building: {work}")
 
 
 if __name__ == "__main__":
